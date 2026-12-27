@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- the same .NET Framework 4.8 as the app, so the checks run what ships -->
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Net.Http" />
+    <Using Include="System.IO" />
+    <Reference Include="System.Runtime.Serialization" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+    <!-- The engine and the words: compile them straight in. -->
+    <Compile Include="..\..\src\ArchiveLabs\SevenZip.cs" Link="SevenZip.cs" />
+    <Compile Include="..\..\src\ArchiveLabs\Strings.cs" Link="Strings.cs" />
+    <Compile Include="..\..\src\ArchiveLabs\Compat.cs" Link="Compat.cs" />
+    <Compile Include="..\..\src\ArchiveLabs\ShellIcon.cs" Link="ShellIcon.cs" />
+    <EmbeddedResource Include="..\..\src\ArchiveLabs\Lang\*.json" LogicalName="ArchiveLabs.Lang.%(Filename).json" />
+    <None Include="../../engine/7-Zip/*" Link="7-Zip\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

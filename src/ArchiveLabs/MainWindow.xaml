@@ -1,0 +1,287 @@
+<Window x:Class="ArchiveLabs.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ArchiveLabs"
+        Title="Archive Labs" Icon="archivelabs.ico" Width="1120" Height="700" MinWidth="760" MinHeight="440"
+        WindowStartupLocation="CenterScreen" FontFamily="{StaticResource UiFont}" FontSize="13"
+        Foreground="{DynamicResource Text0}" Background="{DynamicResource Content}" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop" Closed="Window_Closed" PreviewKeyDown="Window_PreviewKeyDown" PreviewMouseUp="Window_PreviewMouseUp">
+    <!--
+        Finder's layout: a toolbar for what applies to the whole archive (and the search), the archives opened lately in a
+        sidebar, the contents in the middle, an inspector on the right with the details. Only what is useful shows: no
+        sidebar until something was opened, no inspector or archive actions until an archive is open.
+    -->
+    <Window.Resources>
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="Margin" Value="10,0" />
+        </Style>
+        <Style x:Key="RightCell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="Opacity" Value="0.62" />
+        </Style>
+        <Style x:Key="DimCell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="Opacity" Value="0.62" />
+        </Style>
+        <Style x:Key="SidebarItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" CornerRadius="6" Padding="8,5" Margin="0,1" Background="Transparent">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentTint}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="FactTemplate" DataType="{x:Type local:Fact}">
+            <DockPanel Margin="0,0,0,7">
+                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Text2}" FontSize="12" Width="92" />
+                <TextBlock Text="{Binding Value}" FontSize="12" TextWrapping="Wrap" />
+            </DockPanel>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+
+        <!-- toolbar: one band with the title bar on Windows 11 -->
+        <Border Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,0,1">
+            <DockPanel Height="52" Margin="10,0">
+                <Button x:Name="BackButton" Style="{StaticResource ToolButton}" Click="Back_Click" IsEnabled="False"
+                        ToolTip="{local:T 'Back  (Alt+Left)'}" AutomationProperties.Name="{local:T 'Back'}">
+                    <Path Data="{StaticResource IconUp}" Style="{StaticResource Glyph}" StrokeThickness="1.7" />
+                </Button>
+                <Button x:Name="ForwardButton" Style="{StaticResource ToolButton}" Click="Forward_Click" IsEnabled="False"
+                        ToolTip="{local:T 'Forward  (Alt+Right)'}" AutomationProperties.Name="{local:T 'Forward'}">
+                    <Path Data="{StaticResource IconForward}" Style="{StaticResource Glyph}" StrokeThickness="1.7" />
+                </Button>
+                <StackPanel VerticalAlignment="Center" Margin="8,0,16,0" MaxWidth="320">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="TitleText" Text="Archive Labs" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <Path x:Name="LockIcon" Data="{StaticResource IconLock}" Style="{StaticResource Glyph}" Stroke="{DynamicResource Text2}"
+                              Width="16" Height="16" Margin="6,0,0,0" RenderTransformOrigin="0.5,0.5" Visibility="Collapsed"
+                              ToolTip="{local:T 'Encrypted'}" AutomationProperties.Name="{local:T 'Encrypted'}">
+                            <Path.RenderTransform><ScaleTransform ScaleX="0.8" ScaleY="0.8" /></Path.RenderTransform>
+                        </Path>
+                    </StackPanel>
+                    <TextBlock x:Name="SubtitleText" FontSize="11" Foreground="{DynamicResource Text2}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <TextBox x:Name="SearchBox" Style="{StaticResource SearchBox}" Width="210" Height="28" VerticalAlignment="Center" Margin="10,0,6,0" Tag="{local:T 'Search'}"
+                             Visibility="Collapsed" TextChanged="SearchBox_TextChanged" AutomationProperties.Name="{local:T 'Search'}" />
+                    <ToggleButton x:Name="InfoButton" Style="{StaticResource ToolButton}" Visibility="Collapsed"
+                                  Checked="InfoButton_Changed" Unchecked="InfoButton_Changed"
+                                  ToolTip="{local:T 'Info  (Ctrl+I)'}" AutomationProperties.Name="{local:T 'Info'}">
+                        <Path Data="{StaticResource IconInspector}" Style="{StaticResource Glyph}" />
+                    </ToggleButton>
+                    <Button x:Name="SettingsButton" Style="{StaticResource ToolButton}" Click="Settings_Click"
+                            ToolTip="{local:T 'Settings'}" AutomationProperties.Name="{local:T 'Settings'}">
+                        <Path Data="{StaticResource IconSettings}" Style="{StaticResource Glyph}" />
+                    </Button>
+                    <Popup x:Name="SettingsPopup" PlacementTarget="{Binding ElementName=SettingsButton}" Placement="Bottom" HorizontalOffset="-200"
+                           StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                        <Grid Margin="10,4,10,18" Width="250">
+                            <Border CornerRadius="10" Background="{DynamicResource Popup}" Effect="{StaticResource PopupShadow}" />
+                            <Border CornerRadius="10" Background="{DynamicResource Popup}" BorderBrush="{DynamicResource Separator}" BorderThickness="1" Padding="16,14">
+                                <StackPanel>
+                                    <TextBlock Text="{local:T 'Appearance'}" Style="{StaticResource SectionHeader}" />
+                                    <ComboBox x:Name="ThemeBox" DisplayMemberPath="Name" SelectionChanged="ThemeBox_SelectionChanged"
+                                              AutomationProperties.Name="{local:T 'Appearance'}" />
+                                    <TextBlock Text="{local:T 'Language'}" Style="{StaticResource SectionHeader}" Margin="0,14,0,6" />
+                                    <ComboBox x:Name="LanguageBox" DisplayMemberPath="Name" SelectionChanged="LanguageBox_SelectionChanged"
+                                              AutomationProperties.Name="{local:T 'Language'}" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Popup>
+                </StackPanel>
+
+                <!-- what can be done to the archive open -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Style="{StaticResource ToolButton}" Click="Open_Click" ToolTip="{local:T 'Open  (Ctrl+O)'}" AutomationProperties.Name="{local:T 'Open'}">
+                        <Path Data="{StaticResource IconOpen}" Style="{StaticResource Glyph}" />
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Click="New_Click" ToolTip="{local:T 'New archive  (Ctrl+N)'}" AutomationProperties.Name="{local:T 'New archive'}">
+                        <Path Data="{StaticResource IconNew}" Style="{StaticResource Glyph}" />
+                    </Button>
+                    <StackPanel x:Name="ArchiveActions" Orientation="Horizontal" Visibility="Collapsed">
+                        <Button x:Name="AddFilesButton" Style="{StaticResource ToolButton}" Click="AddFiles_Click"
+                                ToolTip="{local:T 'Add files to this archive'}" AutomationProperties.Name="{local:T 'Add files to this archive'}">
+                            <Path Data="{StaticResource IconAddFiles}" Style="{StaticResource Glyph}" />
+                        </Button>
+                        <Button x:Name="MoreButton" Style="{StaticResource ToolButton}" Click="More_Click"
+                                ToolTip="{local:T 'More'}" AutomationProperties.Name="{local:T 'More'}">
+                            <Path Data="{StaticResource IconMore}" Style="{StaticResource Glyph}" StrokeThickness="2.4" />
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="MoreMenu">
+                        <MenuItem x:Name="TestItem" Header="{local:T 'Test archive'}" InputGestureText="Ctrl+T" Click="Test_Click">
+                            <MenuItem.Icon><Path Data="{StaticResource IconTest}" Style="{StaticResource Glyph}" /></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem x:Name="ConvertItem" Header="{local:T 'Convert to another format…'}" Click="Convert_Click">
+                            <MenuItem.Icon><Path Data="{StaticResource IconConvert}" Style="{StaticResource Glyph}" /></MenuItem.Icon>
+                        </MenuItem>
+                        <Separator />
+                        <MenuItem x:Name="RenameItem" Header="{local:T 'Rename…'}" InputGestureText="F2" Click="Rename_Click">
+                            <MenuItem.Icon><Path Data="{StaticResource IconRename}" Style="{StaticResource Glyph}" /></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem x:Name="DeleteItem" Header="{local:T 'Delete'}" InputGestureText="Del" Click="Delete_Click">
+                            <MenuItem.Icon><Path Data="{StaticResource IconDelete}" Style="{StaticResource Glyph}" /></MenuItem.Icon>
+                        </MenuItem>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                        <Button x:Name="ExtractButton" Style="{StaticResource AccentButton}" Margin="8,0,0,0" VerticalAlignment="Center" Click="Extract_Click"
+                                ToolTip="Ctrl+E">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconExtract}" Style="{StaticResource Glyph}" Margin="-2,0,6,0" StrokeThickness="1.6" />
+                                <TextBlock x:Name="ExtractText" Text="{local:T 'Extract all'}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- sidebar: the archives opened lately -->
+            <Border x:Name="Sidebar" Width="230" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0" Visibility="Collapsed">
+                <DockPanel Margin="10,14,10,10">
+                    <TextBlock DockPanel.Dock="Top" Text="{local:T 'Recent'}" Style="{StaticResource SectionHeader}" Margin="8,0,0,6" />
+                    <ListBox x:Name="RecentList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource SidebarItem}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="RecentList_SelectionChanged"
+                             AutomationProperties.Name="{local:T 'Recent'}">
+                        <!-- WPF's own template paints a disabled list white, and the window is disabled while a job runs -->
+                        <ListBox.Template>
+                            <ControlTemplate TargetType="ListBox">
+                                <ScrollViewer Focusable="False"><ItemsPresenter /></ScrollViewer>
+                            </ControlTemplate>
+                        </ListBox.Template>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:RecentItem}">
+                                <DockPanel ToolTip="{Binding Path}">
+                                    <Image Source="{Binding Icon}" Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Text0}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Folder}" Foreground="{DynamicResource Text2}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- contents -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DataGrid x:Name="ItemsGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None"
+                          Background="Transparent" RowBackground="Transparent" BorderThickness="0" SelectionMode="Extended" SelectionUnit="FullRow"
+                          CanUserResizeRows="False" CanUserAddRows="False" RowHeight="28" AlternationCount="2" EnableRowVirtualization="True"
+                          HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling" Visibility="Collapsed" Margin="0,4,0,0"
+                          MouseDoubleClick="Grid_MouseDoubleClick" PreviewKeyDown="Grid_PreviewKeyDown"
+                          PreviewMouseLeftButtonDown="Grid_PreviewMouseLeftButtonDown" PreviewMouseLeftButtonUp="Grid_PreviewMouseLeftButtonUp" PreviewMouseMove="Grid_PreviewMouseMove" SelectionChanged="Grid_SelectionChanged"
+                          AutomationProperties.Name="{local:T 'Contents'}">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{local:T 'Open'}" InputGestureText="Enter" Click="OpenSelected_Click" />
+                            <MenuItem Header="{local:T 'Extract selected'}" InputGestureText="Ctrl+E" Click="Extract_Click">
+                                <MenuItem.Icon><Path Data="{StaticResource IconExtract}" Style="{StaticResource Glyph}" /></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem x:Name="RowRenameItem" Header="{local:T 'Rename…'}" InputGestureText="F2" Click="Rename_Click">
+                                <MenuItem.Icon><Path Data="{StaticResource IconRename}" Style="{StaticResource Glyph}" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="RowDeleteItem" Header="{local:T 'Delete'}" InputGestureText="Del" Click="Delete_Click">
+                                <MenuItem.Icon><Path Data="{StaticResource IconDelete}" Style="{StaticResource Glyph}" /></MenuItem.Icon>
+                            </MenuItem>
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="{local:T 'Name'}" SortMemberPath="SortName" Width="*" MinWidth="220">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                                        <Image Source="{Binding Icon}" Width="16" Height="16" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <TextBlock Text="{Binding Name}" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="Where" Text="{Binding Location}" Margin="10,0,0,0" VerticalAlignment="Center" Opacity="0.55" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Location}" Value="">
+                                            <Setter TargetName="Where" Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="{local:T 'Size'}" Binding="{Binding SizeText}" SortMemberPath="Size" Width="100" ElementStyle="{StaticResource RightCell}" />
+                        <DataGridTextColumn Header="{local:T 'Packed'}" Binding="{Binding PackedText}" SortMemberPath="Packed" Width="100" ElementStyle="{StaticResource RightCell}" />
+                        <DataGridTextColumn Header="{local:T 'Modified'}" Binding="{Binding Modified, StringFormat='g'}" Width="170" ElementStyle="{StaticResource DimCell}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- nothing open yet -->
+                <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
+                    <Border Width="84" Height="84" CornerRadius="20" Background="{DynamicResource Chrome}" HorizontalAlignment="Center">
+                        <Viewbox Width="44" Height="44">
+                            <Path Data="{StaticResource IconBox}" Style="{StaticResource Glyph}" Stroke="{DynamicResource Accent}" StrokeThickness="1" />
+                        </Viewbox>
+                    </Border>
+                    <TextBlock Text="{local:T 'Drop an archive here to open it, or files to make one.'}" Style="{StaticResource Title}"
+                               TextWrapping="Wrap" TextAlignment="Center" Margin="0,20,0,0" />
+                    <TextBlock Text="{local:T 'Opens 7z, ZIP, RAR, TAR, GZ, XZ, BZ2, ISO, CAB and more. Creates 7z, ZIP, TAR, TAR.GZ and TAR.XZ.'}"
+                               Style="{StaticResource Caption}" TextAlignment="Center" Margin="0,8,0,0" />
+                    <TextBlock x:Name="RarHint" Text="{local:T 'Creating RAR archives is possible on this computer through the WinRAR installed here.'}"
+                               Style="{StaticResource Caption}" TextAlignment="Center" Margin="0,4,0,0" Visibility="Collapsed" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                        <Button Content="{local:T 'Open…'}" Style="{StaticResource AccentButton}" Margin="0,0,10,0" Click="Open_Click" />
+                        <Button Content="{local:T 'New archive…'}" Click="New_Click" />
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock x:Name="StatusText" Grid.Row="1" Margin="12,6" FontSize="11" Foreground="{DynamicResource Text2}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </Grid>
+
+            <!-- inspector: the archive, and what is selected -->
+            <Border x:Name="Inspector" Grid.Column="2" Width="270" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Separator}" BorderThickness="1,0,0,0" Visibility="Collapsed">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="18,16">
+                        <Image x:Name="ArchiveIcon" Width="32" Height="32" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
+                        <TextBlock x:Name="ArchiveName" Style="{StaticResource Title}" TextWrapping="Wrap" Margin="0,8,0,14" />
+                        <ItemsControl x:Name="ArchiveFacts" ItemTemplate="{StaticResource FactTemplate}" Focusable="False" />
+                        <StackPanel x:Name="SelectionPanel" Visibility="Collapsed">
+                            <Border Height="1" Background="{DynamicResource Separator}" Margin="0,8,0,14" />
+                            <TextBlock Text="{local:T 'Selection'}" Style="{StaticResource SectionHeader}" Margin="0,0,0,10" />
+                            <ItemsControl x:Name="SelectionFacts" ItemTemplate="{StaticResource FactTemplate}" Focusable="False" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

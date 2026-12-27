@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- .NET Framework 4.8: the one .NET that runs on Windows 7 SP1 as well as on Windows 11. Setup installs it where
+         it is missing (packaging\prereqs). -->
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <Prefer32Bit>false</Prefer32Bit>
+    <Version>1.1.2</Version>
+    <ApplicationIcon>../../assets/archivelabs.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- not referenced on .NET Framework -->
+    <Using Remove="System.Net.Http" />
+    <Reference Include="System.Runtime.Serialization" />
+    <!-- Build only: lets the SDK compile for 4.8 without the Developer Pack installed. Nothing of it ships. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="../../assets/archivelabs.ico" Link="archivelabs.ico" />
+    <!-- Translations, read from inside the executable as ArchiveLabs.Lang.<code>.json. -->
+    <EmbeddedResource Include="Lang\*.json" LogicalName="ArchiveLabs.Lang.%(Filename).json" />
+    <!-- The engine: 7-Zip's own command line and library, beside the app in 7-Zip\, with its licence (LGPL + unRAR restriction). -->
+    <None Include="../../engine/7-Zip/*" Link="7-Zip\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
